@@ -51,6 +51,11 @@ class Settings:
     # Most tool-calling rounds per investigation (each round can call several tools).
     agent_max_rounds: int = int(os.getenv("AGENT_MAX_ROUNDS", "6"))
 
+    # --- Runner (Phase 6) ---------------------------------------------------------
+    runner_interval_seconds: int = int(os.getenv("RUNNER_INTERVAL_SECONDS", "60"))
+    # Investigations per round, so new alerts are collected regularly even with a backlog.
+    runner_max_per_round: int = int(os.getenv("RUNNER_MAX_PER_ROUND", "3"))
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "alerts.db"

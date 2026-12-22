@@ -202,9 +202,10 @@ class Agent:
 console = Console()
 
 
-def save_report(report: CaseReport) -> str:
-    settings.reports_dir.mkdir(parents=True, exist_ok=True)
-    path = settings.reports_dir / f"{report.alert_id}.json"
+def save_report(report: CaseReport, folder=None) -> str:
+    folder = folder or settings.reports_dir
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{report.alert_id}.json"
     path.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return str(path)
 

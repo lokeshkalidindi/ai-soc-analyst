@@ -108,6 +108,15 @@ class AlertStore:
         with self._db:
             self._db.execute("INSERT OR IGNORE INTO published_reports(report_key) VALUES(?)", (report_key,))
 
+    def reset_status(self, from_status: str, to_status: str) -> int:
+        """Move every alert with one status to another. Returns how many changed.
+        Used by the runner, e.g. to put interrupted investigations back in the queue."""
+        if from_status not in STATUSES or to_status not in STATUSES:
+            raise ValueError("unknown status")
+        with self._db:
+            cursor = self._db.execute("UPDATE alerts SET status=? WHERE status=?", (to_status, from_status))
+        return cursor.rowcount
+
     def counts(self) -> dict[str, int]:
         rows = self._db.execute("SELECT status, COUNT(*) AS n FROM alerts GROUP BY status")
         return {row["status"]: row["n"] for row in rows}
