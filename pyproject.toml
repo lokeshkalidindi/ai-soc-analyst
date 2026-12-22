@@ -7,7 +7,12 @@ authors = [
     { name = "Lokesh Kalidindi", email = "lokeshkalidindi@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+    "ollama>=0.6.5",
+    "pydantic>=2.14.4",
+    "rich>=15.0.0",
+]
 
 [project.scripts]
 ai-soc-analyst = "ai_soc_analyst:main"
@@ -15,3 +20,8 @@ ai-soc-analyst = "ai_soc_analyst:main"
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
