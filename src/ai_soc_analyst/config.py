@@ -7,6 +7,7 @@ Secrets such as SPLUNK_TOKEN must never be written in this file or committed to 
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -28,10 +29,25 @@ class Settings:
     # Seconds to wait for a search before giving up.
     splunk_timeout: float = float(os.getenv("SPLUNK_TIMEOUT", "120"))
 
+    # --- Local data (alert database). Ignored by Git. ----------------------------
+    data_dir: Path = Path(os.getenv("AI_SOC_DATA_DIR", "data"))
+
+    # --- Alert collector (Phase 2) ----------------------------------------------
+    # Wait this long after a hit before taking it, so late-arriving logs are included.
+    collector_settle_seconds: int = int(os.getenv("COLLECTOR_SETTLE_SECONDS", "120"))
+    # Each run looks back this far before the previous run, so nothing slips through.
+    collector_overlap_seconds: int = int(os.getenv("COLLECTOR_OVERLAP_SECONDS", "900"))
+    # On the very first run (no history yet), look back this far.
+    collector_first_lookback_seconds: int = int(os.getenv("COLLECTOR_FIRST_LOOKBACK", "86400"))
+
     # --- Ollama (used from Phase 4) -------------------------------------------
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen3:8b")
     # 8192 is the largest context that keeps qwen3:8b 100% on the RTX 4060 (tested).
     ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "alerts.db"
 
 
 settings = Settings()
