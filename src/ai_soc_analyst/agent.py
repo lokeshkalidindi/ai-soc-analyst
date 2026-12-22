@@ -32,7 +32,9 @@ from .inventory import Inventory
 from .models import Alert
 from .prompts import FORCE_STOP, REPORT_INSTRUCTIONS, SYSTEM_PROMPT, TOOL_SCHEMAS
 from .report import CaseReport, ReportDraft, finalize_report
+from .publish import publish_report
 from .splunk_client import SplunkClient, SplunkError
+from .splunk_writer import SplunkReportWriter, SplunkWriteError
 from .tools import InvestigationTools, alert_entities
 
 # The whole conversation must fit in the 8K-token context with room left for the report.
@@ -288,6 +290,18 @@ def main() -> int:
     console.print()
     show_report(result.report)
     console.print(f"Saved to {save_report(result.report)}")
+
+    # Phase 5: send the report to Splunk (index=ai_triage) for the dashboard.
+    store = AlertStore(settings.db_path)
+    try:
+        with SplunkReportWriter() as writer:
+            publish_report(result.report, writer, store)
+        console.print("Sent to Splunk: index=ai_triage")
+    except SplunkWriteError as exc:
+        console.print(f"[yellow]Report saved locally but not sent to Splunk:[/yellow] {exc}\n"
+                      "Send it later with:  uv run python -m ai_soc_analyst.publish")
+    finally:
+        store.close()
     return 0
 
 

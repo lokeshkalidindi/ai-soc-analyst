@@ -1,0 +1,208 @@
+<dashboard version="1.1" theme="dark">
+  <label>AI SOC Analyst - Triage</label>
+  <!-- Splunk extracts the JSON fields automatically, so searches must NOT add "| spath"
+       on the whole event (that extracts every field twice). spath is only used to unpack
+       the evidence / MITRE / action lists in the detail panels. -->
+  <description>Case reports written by the local AI analyst (qwen3 via Ollama) for alerts from the SOC home lab. Verdicts are AI suggestions: a human analyst reviews every case. Click a case to see its evidence.</description>
+
+  <fieldset submitButton="false">
+    <input type="time" token="t" searchWhenChanged="true">
+      <label>Investigated</label>
+      <default>
+        <earliest>-30d@d</earliest>
+        <latest>now</latest>
+      </default>
+    </input>
+  </fieldset>
+
+  <!-- Row 1: counts (latest report per alert) -->
+  <row>
+    <panel>
+      <single>
+        <title>Cases investigated</title>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id | stats count]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Malicious</title>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id | where verdict="malicious" | stats count]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+        <option name="colorMode">block</option>
+        <option name="useColors">1</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">["0x53a051","0xdc4e41"]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Suspicious</title>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id | where verdict="suspicious" | stats count]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+        <option name="colorMode">block</option>
+        <option name="useColors">1</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">["0x53a051","0xf8be34"]</option>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Benign</title>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id | where verdict="benign" | stats count]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+      </single>
+    </panel>
+    <panel>
+      <single>
+        <title>Need manual review</title>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id | where status="needs_manual_review" | stats count]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+        <option name="colorMode">block</option>
+        <option name="useColors">1</option>
+        <option name="rangeValues">[0]</option>
+        <option name="rangeColors">["0x53a051","0xf8be34"]</option>
+      </single>
+    </panel>
+  </row>
+
+  <!-- Row 2: the case list. Clicking a row sets $sel_alert$ and opens the detail panels. -->
+  <row>
+    <panel>
+      <title>Cases (latest report per alert) - click a row for details</title>
+      <table>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id
+| eval investigated=strftime(_time, "%Y-%m-%d %H:%M"),
+       alert_time_utc=replace(substr(alert_time, 1, 19), "T", " ")
+| sort - alert_time
+| table alert_id alert_time_utc det_id detection_name verdict severity confidence status mitre_ids evidence_count investigated]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+        <option name="count">20</option>
+        <option name="drilldown">row</option>
+        <format type="color" field="verdict">
+          <colorPalette type="map">{"malicious":#DC4E41,"suspicious":#F8BE34,"benign":#53A051}</colorPalette>
+        </format>
+        <format type="color" field="status">
+          <colorPalette type="map">{"needs_manual_review":#F8BE34,"ready_for_review":#5A6670}</colorPalette>
+        </format>
+        <drilldown>
+          <set token="sel_alert">$row.alert_id$</set>
+        </drilldown>
+      </table>
+    </panel>
+  </row>
+
+  <!-- Row 3: details of the selected case (hidden until a row is clicked) -->
+  <row depends="$sel_alert$">
+    <panel>
+      <title>Case $sel_alert$ - summary</title>
+      <table>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" alert_id=$sel_alert|s$ | head 1
+| eval verdict=upper(verdict)." / severity ".severity." / confidence ".confidence
+| table alert_detail verdict status summary benign_explanation hostile_explanation review_notes model duration_seconds
+| rename alert_detail AS "Alert", verdict AS "Verdict", status AS "Status", summary AS "Summary",
+         benign_explanation AS "Harmless explanation", hostile_explanation AS "Hostile explanation",
+         review_notes AS "Review notes", model AS "Model", duration_seconds AS "Seconds"
+| transpose column_name="Field" | rename "row 1" AS "Value"]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+        </search>
+        <option name="count">20</option>
+        <option name="wrap">true</option>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+  </row>
+
+  <row depends="$sel_alert$">
+    <panel>
+      <title>Evidence (quotes checked against the tool results)</title>
+      <table>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" alert_id=$sel_alert|s$ | head 1
+| spath path=evidence{} output=item | mvexpand item | spath input=item
+| table fact quote | rename fact AS "Finding", quote AS "Quote from the tools"]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+        </search>
+        <option name="wrap">true</option>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+    <panel>
+      <title>MITRE ATT&amp;CK</title>
+      <table>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" alert_id=$sel_alert|s$ | head 1
+| spath path=mitre_techniques{} output=item | mvexpand item | spath input=item
+| table id name | rename id AS "Technique", name AS "Name"]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+        </search>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+  </row>
+
+  <row depends="$sel_alert$">
+    <panel>
+      <title>Recommended next steps (for the analyst - nothing was done automatically)</title>
+      <table>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" alert_id=$sel_alert|s$ | head 1
+| spath path=recommended_actions{} output=step | mvexpand step | table step | rename step AS "Step"]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+        </search>
+        <option name="wrap">true</option>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+    <panel>
+      <title>Rejected evidence (quotes NOT found in the tool results)</title>
+      <table>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" alert_id=$sel_alert|s$ | head 1
+| spath path=rejected_evidence{} output=item | mvexpand item | spath input=item
+| table fact quote | rename fact AS "Claimed finding", quote AS "Quote (not found)"]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+        </search>
+        <option name="wrap">true</option>
+        <option name="drilldown">none</option>
+      </table>
+    </panel>
+  </row>
+
+  <!-- Row 4: overview -->
+  <row>
+    <panel>
+      <title>Verdicts by detection</title>
+      <chart>
+        <search>
+          <query><![CDATA[index=ai_triage sourcetype="ai_soc:report" | dedup alert_id | chart count over detection_name by verdict]]></query>
+          <earliest>$t.earliest$</earliest><latest>$t.latest$</latest>
+          <refresh>60s</refresh><refreshType>delay</refreshType>
+        </search>
+        <option name="charting.chart">bar</option>
+        <option name="charting.chart.stackMode">stacked</option>
+        <option name="charting.fieldColors">{"malicious":0xDC4E41,"suspicious":0xF8BE34,"benign":0x53A051}</option>
+        <option name="charting.legend.placement">bottom</option>
+      </chart>
+    </panel>
+  </row>
+</dashboard>

@@ -4,6 +4,7 @@ Keeps track of:
   * every alert the collector has seen, so the same hit is never investigated twice
   * each alert's status: new -> investigating -> done (or failed)
   * the checkpoint: when the collector last ran, so it can catch up after a break
+  * which case reports were already sent to Splunk (Phase 5)
 
 SQLite is built into Python: the whole database is one file (data/alerts.db).
 """
@@ -34,6 +35,10 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS published_reports (
+    report_key   TEXT PRIMARY KEY,
+    published_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
 
@@ -93,6 +98,15 @@ class AlertStore:
             raise ValueError(f"Unknown status {status!r}, expected one of {STATUSES}")
         with self._db:
             self._db.execute("UPDATE alerts SET status=? WHERE alert_id=?", (status, alert_id))
+
+    # ---- reports sent to Splunk (Phase 5) --------------------------------------
+    def is_published(self, report_key: str) -> bool:
+        row = self._db.execute("SELECT 1 FROM published_reports WHERE report_key=?", (report_key,)).fetchone()
+        return row is not None
+
+    def mark_published(self, report_key: str) -> None:
+        with self._db:
+            self._db.execute("INSERT OR IGNORE INTO published_reports(report_key) VALUES(?)", (report_key,))
 
     def counts(self) -> dict[str, int]:
         rows = self._db.execute("SELECT status, COUNT(*) AS n FROM alerts GROUP BY status")
