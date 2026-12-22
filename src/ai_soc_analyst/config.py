@@ -40,14 +40,24 @@ class Settings:
     # On the very first run (no history yet), look back this far.
     collector_first_lookback_seconds: int = int(os.getenv("COLLECTOR_FIRST_LOOKBACK", "86400"))
 
-    # --- Ollama (used from Phase 4) -------------------------------------------
+    # --- Ollama / AI agent (Phase 4) ------------------------------------------
+    ollama_host: str = os.getenv("OLLAMA_HOST_URL", "http://127.0.0.1:11434")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen3:8b")
     # 8192 is the largest context that keeps qwen3:8b 100% on the RTX 4060 (tested).
     ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
+    # "Thinking" makes qwen models reason before answering: slower, sometimes more accurate.
+    ollama_think: bool = _env_bool("OLLAMA_THINK", False)
+    ollama_timeout: float = float(os.getenv("OLLAMA_TIMEOUT", "600"))
+    # Most tool-calling rounds per investigation (each round can call several tools).
+    agent_max_rounds: int = int(os.getenv("AGENT_MAX_ROUNDS", "6"))
 
     @property
     def db_path(self) -> Path:
         return self.data_dir / "alerts.db"
+
+    @property
+    def reports_dir(self) -> Path:
+        return self.data_dir / "reports"
 
 
 settings = Settings()

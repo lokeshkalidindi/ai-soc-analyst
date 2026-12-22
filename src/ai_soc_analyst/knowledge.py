@@ -96,3 +96,66 @@ def failure_reason(*codes: str) -> str:
         if reason:
             return reason
     return "unknown reason"
+
+
+# MITRE ATT&CK Enterprise techniques relevant to Windows endpoint alerts.
+# The model is not trusted to remember IDs or names (it confused T1052/T1098 and
+# called T1547.001 "Exploitation for Credential Access" in testing). Python keeps only IDs
+# found here and replaces the model's name with the official one.
+# Source: attack.mitre.org (Enterprise ATT&CK).
+MITRE_TECHNIQUES = {
+    "T1003": "OS Credential Dumping",
+    "T1003.001": "OS Credential Dumping: LSASS Memory",
+    "T1016": "System Network Configuration Discovery",
+    "T1018": "Remote System Discovery",
+    "T1021": "Remote Services",
+    "T1021.001": "Remote Services: Remote Desktop Protocol",
+    "T1021.002": "Remote Services: SMB/Windows Admin Shares",
+    "T1027": "Obfuscated Files or Information",
+    "T1033": "System Owner/User Discovery",
+    "T1036": "Masquerading",
+    "T1036.005": "Masquerading: Match Legitimate Name or Location",
+    "T1046": "Network Service Discovery",
+    "T1049": "System Network Connections Discovery",
+    "T1053": "Scheduled Task/Job",
+    "T1053.005": "Scheduled Task/Job: Scheduled Task",
+    "T1057": "Process Discovery",
+    "T1059": "Command and Scripting Interpreter",
+    "T1059.001": "Command and Scripting Interpreter: PowerShell",
+    "T1059.003": "Command and Scripting Interpreter: Windows Command Shell",
+    "T1069": "Permission Groups Discovery",
+    "T1069.001": "Permission Groups Discovery: Local Groups",
+    "T1070": "Indicator Removal",
+    "T1070.001": "Indicator Removal: Clear Windows Event Logs",
+    "T1070.004": "Indicator Removal: File Deletion",
+    "T1071": "Application Layer Protocol",
+    "T1078": "Valid Accounts",
+    "T1078.003": "Valid Accounts: Local Accounts",
+    "T1082": "System Information Discovery",
+    "T1083": "File and Directory Discovery",
+    "T1087": "Account Discovery",
+    "T1087.001": "Account Discovery: Local Account",
+    "T1098": "Account Manipulation",
+    "T1105": "Ingress Tool Transfer",
+    "T1110": "Brute Force",
+    "T1110.001": "Brute Force: Password Guessing",
+    "T1110.003": "Brute Force: Password Spraying",
+    "T1112": "Modify Registry",
+    "T1135": "Network Share Discovery",
+    "T1136": "Create Account",
+    "T1136.001": "Create Account: Local Account",
+    "T1204": "User Execution",
+    "T1218": "System Binary Proxy Execution",
+    "T1543": "Create or Modify System Process",
+    "T1543.003": "Create or Modify System Process: Windows Service",
+    "T1547": "Boot or Logon Autostart Execution",
+    "T1547.001": "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder",
+    "T1548": "Abuse Elevation Control Mechanism",
+    "T1548.002": "Abuse Elevation Control Mechanism: Bypass User Account Control",
+    "T1562": "Impair Defenses",
+    "T1562.001": "Impair Defenses: Disable or Modify Tools",
+    "T1562.002": "Impair Defenses: Disable Windows Event Logging",
+    "T1562.004": "Impair Defenses: Disable or Modify System Firewall",
+    "T1569": "System Services",
+    "T1569.002": "System Services: Service Execution",
+}

@@ -1,16 +1,16 @@
 {
-  "_about": "Known assets in the lab, like a company's asset inventory. Anything NOT listed here is reported to the AI as unknown. Keep it factual: what each thing is, not whether an alert is good or bad.",
+  "_about": "Known assets, like a company's asset inventory. Anything NOT listed here is reported to the AI as unknown. Keep it factual: what each thing is, never whether an alert is good or bad, and avoid wording that hints at tests.",
   "ips": {
-    "192.168.50.1": "SOC host 'kalidindi' - runs Splunk (SIEM). Lab gateway-less host-only network.",
-    "192.168.50.10": "WIN10-VICTIM - Windows 10 endpoint monitored by Sysmon and the Splunk forwarder."
+    "192.168.50.1": "Server 'kalidindi' - runs the Splunk SIEM.",
+    "192.168.50.10": "WIN10-VICTIM - Windows 10 workstation, monitored by Sysmon and the Splunk forwarder."
   },
   "hosts": {
-    "WIN10-VICTIM": "Windows 10 Home 22H2 endpoint, IP 192.168.50.10. Monitored."
+    "WIN10-VICTIM": "Windows 10 Home 22H2 workstation, IP 192.168.50.10. Monitored."
   },
   "accounts": {
-    "socadmin": "Approved local administrator account used by the lab administrator."
+    "socadmin": "Approved local administrator account."
   },
   "networks": {
-    "192.168.50.0/24": "Isolated lab network (VMnet2). No internet access."
+    "192.168.50.0/24": "Internal network segment (no internet access)."
   }
 }

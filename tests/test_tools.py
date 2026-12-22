@@ -190,8 +190,9 @@ def test_routine_registry_writes_are_dropped_but_run_keys_kept():
            "Details": "C:\\Users\\Public\\updater.exe"}
     assert summarize_event(bam) is None
     priority, line = summarize_event(run)
-    assert priority == 0 and line.endswith("by powershell.exe")
+    assert priority == 0 and "by powershell.exe" in line
     assert "Run\\WindowsUpdateHelper" in line  # the important END of the path is kept
+    assert "USER-WRITABLE folder" in line         # where the auto-started program lives
 
 
 def test_windows_maintenance_task_updates_are_dropped_but_new_tasks_kept():
@@ -251,3 +252,42 @@ def test_windows_module_code_is_dropped_but_typed_commands_kept():
     assert summarize_event(cim_chunk) is None
     assert summarize_event(typed) is not None
     assert summarize_event(attacker_script) is not None  # scripts outside Windows' folders stay
+
+
+# ---------- location labels and near/background split ---------------------------
+from ai_soc_analyst.tools import describe_location, locate_program  # noqa: E402
+
+
+def test_program_locations_are_labelled():
+    assert describe_location("C:\\Users\\Public\\updater.exe").startswith("USER-WRITABLE")
+    assert describe_location("C:\\Users\\x\\AppData\\Local\\Temp\\a.exe").startswith("USER-WRITABLE")
+    assert describe_location("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe").startswith("Program Files")
+    assert describe_location("C:\\Windows\\System32\\schtasks.exe") == "Windows system folder"
+
+
+def test_program_is_found_inside_a_quoted_command_line():
+    found = locate_program('"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --no-startup-window')
+    assert found.startswith("C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe -> Program Files")
+
+
+def test_user_activity_separates_old_events_from_this_alert():
+    old_attack = [{"EventCode": "4625", "TargetUserName": "socadmin", "IpAddress": "192.168.50.20",
+                   "LogonType": "3", "Status": "0xC000006D", "t": str(T - 4 * 86400)}] * 10
+    recent = [{"EventCode": "4624", "TargetUserName": "socadmin", "IpAddress": "127.0.0.1",
+               "LogonType": "2", "t": str(T - 600)}]
+    out = InvestigationTools(FakeSplunk({"EventCode IN (4624": old_attack + recent}), make_alert(),
+                             INVENTORY).user_activity("socadmin")
+    near_part, earlier_part = out.split("EARLIER (background")
+    assert "logon SUCCESS x1 from 127.0.0.1" in near_part
+    assert "192.168.50.20" not in near_part
+    assert "logon FAILED (bad user name or password) x10 from 192.168.50.20" in earlier_part
+
+
+def test_process_activity_puts_registry_first_and_labels_locations():
+    registry = [{"Image": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+                 "TargetObject": "HKU\\S-1\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\MicrosoftEdgeAutoLaunch_X",
+                 "Details": '"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --win-session-start',
+                 "t": str(T)}]
+    out = InvestigationTools(FakeSplunk({"EventCode=13": registry}), make_alert(), INVENTORY).process_activity("msedge.exe")
+    assert out.index("Registry values mentioning it") < out.index("Processes started")
+    assert "written by C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe -> Program Files" in out

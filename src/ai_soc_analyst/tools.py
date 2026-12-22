@@ -26,6 +26,7 @@ from .models import Alert
 
 MAX_OUTPUT_CHARS = 2500       # ~600 tokens per tool result
 TIMELINE_MAX_LINES = 30
+NEAR_ALERT_SECONDS = 2 * 3600  # "near the alert" = within 2 hours
 DAY = 86400
 HOUR = 3600
 
@@ -181,6 +182,36 @@ def is_windows_module_code(script: str, path: str) -> bool:
     return any(marker in lowered for marker in _GENERATED_CODE_MARKERS)
 
 
+# Where a program lives says a lot about it. Program Files and Windows folders need
+# administrator rights to write to; user-writable folders are where malware usually drops
+# files (the same logic as DET-007's "suspicious_path"). This is a verified fact the model
+# can use, like the Event ID labels.
+_USER_WRITABLE = re.compile(
+    r"\\Users\\Public\\|\\AppData\\|\\Temp\\|\\Downloads\\|\\ProgramData\\|\\Desktop\\",
+    re.IGNORECASE,
+)
+_PATH_IN_TEXT = re.compile(r"[A-Za-z]:\\[^\"'|<>]*?\.(?:exe|dll|ps1|bat|cmd|vbs|js|scr)", re.IGNORECASE)
+
+
+def describe_location(path: str) -> str:
+    """Label a program path: installed software, Windows itself, or a user-writable folder."""
+    if not path:
+        return "location unknown"
+    if _USER_WRITABLE.search(path):
+        return "USER-WRITABLE folder (any user can put files here; often abused by malware)"
+    if re.search(r"\\Program Files( \(x86\))?\\", path, re.IGNORECASE):
+        return "Program Files (installed software; writing here needs administrator rights)"
+    if re.search(r"\\Windows\\", path, re.IGNORECASE):
+        return "Windows system folder"
+    return "other location"
+
+
+def locate_program(text: str) -> str:
+    """Find the program path inside a command line or registry value and label it."""
+    match = _PATH_IN_TEXT.search(text or "")
+    return f"{match.group(0)} -> {describe_location(match.group(0))}" if match else ""
+
+
 def _tail(text: str, limit: int) -> str:
     """Shorten from the start: for registry paths and file paths the END matters."""
     text = " ".join(text.split())
@@ -213,8 +244,10 @@ def summarize_event(row: dict) -> tuple[int, str] | None:
             target_object = _v(row, "TargetObject")
             if not _PERSISTENCE_KEY.search(target_object):
                 return None  # routine registry activity
+            location = locate_program(_v(row, "Details"))
             return 0, (f"{label} {_tail(target_object, 100)} = "
-                       f"{_short(_v(row, 'Details'), 100)!r} by {image}")
+                       f"{_short(_v(row, 'Details'), 100)!r} by {image}"
+                       + (f" [starts: {location}]" if location else ""))
         return 2, label
 
     target, subject = _v(row, "TargetUserName"), _v(row, "SubjectUserName")
@@ -382,21 +415,28 @@ class InvestigationTools:
                 if summary:
                     account_events.append((float(_v(row, "t") or self.t), summary[1]))
 
-        lines.append("Account changes:" if account_events else "Account changes: none in this window.")
-        for epoch, text in sorted(account_events)[:12]:
-            lines.append(f"  {_ts(epoch)} {text}")
+        # Separate what happened NEAR this alert from older background, so the model
+        # does not mix an unrelated earlier incident into this one.
+        def near(epoch: float) -> bool:
+            return abs(epoch - self.t) <= NEAR_ALERT_SECONDS
 
-        if logons:
-            lines.append("Logons (grouped):")
-            for key, count in sorted(logons.items(), key=lambda kv: first_seen[kv[0]]):
+        for title, period in (("NEAR THIS ALERT (within 2 hours)", True),
+                              ("EARLIER (background, may be unrelated to this alert)", False)):
+            events = sorted((e, text) for e, text in account_events if near(e) == period)
+            groups = sorted(((k, c) for k, c in logons.items() if near(first_seen[k]) == period),
+                            key=lambda kc: first_seen[kc[0]])
+            lines.append(f"{title}:")
+            if not events and not groups:
+                lines.append("  nothing recorded")
+            for epoch, text in events[:10]:
+                lines.append(f"  {_ts(epoch)} {text}")
+            for key, count in groups:
                 code, ip, logon_type, reason = key
-                outcome = "SUCCESS" if code == "4624" else f"FAILED ({reason})"
+                outcome = "logon SUCCESS" if code == "4624" else f"logon FAILED ({reason})"
                 lines.append(
                     f"  {outcome} x{count} from {ip} type={logon_type_name(logon_type)} "
                     f"first={_ts(first_seen[key])} last={_ts(last_seen[key])}"
                 )
-        else:
-            lines.append("Logons: none recorded for this account in this window.")
         return _cap("\n".join(lines))
 
     # -- 3 ---------------------------------------------------------------------
@@ -494,21 +534,49 @@ class InvestigationTools:
         lines = [f"PROCESS ACTIVITY matching {keyword!r} on {self.host}, {_ts(start)} to {_ts(end)} "
                  f"(alert at {_ts(self.t)})."]
 
-        if processes:
-            lines.append(f"Processes started ({len(processes)}):")
-            for row in processes[:5]:
-                company = _v(row, "Company") or "no company info"
+        # Most relevant first: auto-start registry values that mention it.
+        if registry:
+            lines.append("Registry values mentioning it:")
+            seen = set()
+            for row in registry:
+                key = (_v(row, "TargetObject"), _v(row, "Details"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                writer = _v(row, "Image")
+                location = locate_program(_v(row, "Details"))
                 lines.append(
-                    f"  {_ts(float(_v(row, 't') or self.t))} {_v(row, 'Image')} ({company}) "
+                    f"  {_ts(float(_v(row, 't') or self.t))} {_tail(_v(row, 'TargetObject'), 100)} "
+                    f"= {_short(_v(row, 'Details'), 100)!r}\n"
+                    f"    written by {writer} -> {describe_location(writer)}"
+                    + (f"\n    program it starts: {location}" if location else "")
+                )
+                if len(seen) == 3:
+                    break
+
+        unique_processes, seen = [], set()
+        for row in processes:
+            key = (_v(row, "Image").lower(), _short(_v(row, "CommandLine"), 200))
+            if key not in seen:
+                seen.add(key)
+                unique_processes.append(row)
+        if unique_processes:
+            lines.append(f"Processes started ({len(processes)}, {len(unique_processes)} distinct):")
+            for row in unique_processes[:3]:
+                image = _v(row, "Image")
+                company = _v(row, "Company") or "no publisher info"
+                lines.append(
+                    f"  {_ts(float(_v(row, 't') or self.t))} {image} (publisher: {company}) "
                     f"user={_v(row, 'User')} integrity={_v(row, 'IntegrityLevel')}\n"
-                    f"    cmd={_short(_v(row, 'CommandLine'), 200)!r}\n"
+                    f"    location: {describe_location(image)}\n"
+                    f"    cmd={_short(_v(row, 'CommandLine'), 160)!r}\n"
                     f"    parent={_v(row, 'ParentImage')}"
                 )
         else:
             lines.append("Processes started: none matching.")
 
         # What did those processes do next? (linked by Sysmon's ProcessGuid)
-        guids = [_v(r, "ProcessGuid") for r in processes[:5] if _GUID_RE.match(_v(r, "ProcessGuid"))]
+        guids = [_v(r, "ProcessGuid") for r in unique_processes[:3] if _GUID_RE.match(_v(r, "ProcessGuid"))]
         if guids:
             follow = self._search(
                 f"index=sysmon host={host} EventCode IN (3,11,13) ProcessGuid IN "
@@ -516,23 +584,22 @@ class InvestigationTools:
                 "DestinationIp DestinationPort TargetFilename TargetObject Details",
                 start, end, max_results=30,
             )
-            if follow:
-                lines.append("Activity by those processes:")
-                for row in follow[:10]:
-                    summary = summarize_event({**row, "index": "sysmon"})
-                    if summary:
-                        lines.append(f"  {_ts(float(_v(row, 't') or self.t))} {summary[1]}")
+            shown: list[str] = []
+            for row in follow:
+                summary = summarize_event({**row, "index": "sysmon"})
+                if summary and summary[1] not in shown:
+                    shown.append(summary[1])
+                    if len(shown) == 1:
+                        lines.append("Activity by those processes:")
+                    lines.append(f"  {_ts(float(_v(row, 't') or self.t))} {summary[1]}")
+                if len(shown) == 5:
+                    break
 
-        if registry:
-            lines.append("Registry values mentioning it:")
-            for row in registry[:5]:
-                lines.append(f"  {_ts(float(_v(row, 't') or self.t))} {_tail(_v(row, 'TargetObject'), 100)} "
-                             f"= {_short(_v(row, 'Details'), 100)!r} written by {_v(row, 'Image')}")
         if scripts:
             lines.append("PowerShell scripts mentioning it (4104):")
             for row in scripts[:3]:
                 lines.append(f"  {_ts(float(_v(row, 't') or self.t))} "
-                             f"{_short(_v(row, 'ScriptBlockText'), 250)!r}")
+                             f"{_short(_v(row, 'ScriptBlockText'), 220)!r}")
         if not (processes or registry or scripts):
             lines.append("Nothing else matched this keyword in the window.")
         return _cap("\n".join(lines))
