@@ -8,7 +8,8 @@
     "WIN10-VICTIM": "Windows 10 Home 22H2 workstation, IP 192.168.50.10. Monitored."
   },
   "accounts": {
-    "socadmin": "Approved local administrator account."
+    "socadmin": "Approved local administrator account.",
+    "lokes": "The owner's original account, created when Windows was installed; removed on 2026-12-18 when socadmin replaced it."
   },
   "networks": {
     "192.168.50.0/24": "Internal network segment (no internet access)."

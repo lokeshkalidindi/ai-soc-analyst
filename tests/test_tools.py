@@ -165,7 +165,7 @@ def test_ip_activity_counts_blocked_ports():
     out = InvestigationTools(FakeSplunk({"IpAddress=": rows}), make_alert(),
                              INVENTORY).ip_activity("192.168.50.20")
     assert "unknown device" in out
-    assert "1000 events, 1000 distinct ports" in out
+    assert "1000 packets, 1000 distinct ports" in out
 
 
 def test_outputs_never_exceed_the_limit():
@@ -291,3 +291,48 @@ def test_process_activity_puts_registry_first_and_labels_locations():
     out = InvestigationTools(FakeSplunk({"EventCode=13": registry}), make_alert(), INVENTORY).process_activity("msedge.exe")
     assert out.index("Registry values mentioning it") < out.index("Processes started")
     assert "written by C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe -> Program Files" in out
+
+
+# ---------- v2: missing context found by the error analysis ------------------------
+from ai_soc_analyst.knowledge import describe_account_name  # noqa: E402
+
+
+def test_computer_and_builtin_accounts_are_labelled_in_events():
+    line = summarize_event({"index": "wineventlog", "EventCode": "4720", "TargetUserName": "defaultuser0",
+                            "SubjectUserName": "WIN-BUIE7MT6Q40$"})[1]
+    assert "WIN-BUIE7MT6Q40$ (computer account: done by Windows itself as SYSTEM" in line
+    assert "defaultuser0 (Windows built-in account: a temporary account that Windows Setup creates" in line
+    assert describe_account_name("socadmin") == "socadmin"
+
+
+def test_inventory_explains_builtin_accounts():
+    assert INVENTORY.describe_account("defaultuser0").startswith("Windows built-in account")
+    assert INVENTORY.describe_account("svc_update") == "NOT in the approved account list"
+
+
+def test_timeline_shows_when_the_host_was_first_seen():
+    class Splunk(FakeSplunk):
+        def search(self, query, earliest, latest, max_results):
+            if "tstats" in query:
+                return [{"first": str(T - 600)}]
+            return []
+    out = InvestigationTools(Splunk(), make_alert(), INVENTORY).host_timeline()
+    assert "first event ever recorded from this host" in out
+    assert "this alert is 10 minutes after it" in out
+
+
+def test_ip_activity_separates_an_old_attack_from_this_alert():
+    old = [{"index": "wineventlog", "EventCode": "4625", "TargetUserName": "socadmin", "LogonType": "3",
+            "Status": "0xC000006D", "t": str(T - 4 * 86400)}] * 10
+    out = InvestigationTools(FakeSplunk({"IpAddress=": old}), make_alert(), INVENTORY).ip_activity("192.168.50.20")
+    near_part, earlier_part = out.split("EARLIER (background")
+    assert "nothing recorded" in near_part
+    assert "logon FAILED (bad user name or password) x10 user=socadmin" in earlier_part
+
+
+def test_program_registering_itself_is_labelled():
+    edge = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+    registry = [{"Image": edge, "TargetObject": "HKU\\S-1\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\MicrosoftEdgeAutoLaunch_X",
+                 "Details": f'"{edge}" --win-session-start', "t": str(T)}]
+    out = InvestigationTools(FakeSplunk({"EventCode=13": registry}), make_alert(), INVENTORY).process_activity("msedge.exe")
+    assert "registered ITSELF to start at logon" in out

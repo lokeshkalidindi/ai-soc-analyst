@@ -10,6 +10,8 @@ import ipaddress
 import json
 from pathlib import Path
 
+from .knowledge import BUILTIN_ACCOUNTS
+
 DEFAULT_PATH = Path("config") / "lab_inventory.json"
 
 
@@ -37,7 +39,12 @@ class Inventory:
 
     def describe_account(self, user: str) -> str:
         note = self.accounts.get(user.lower())
-        return f"APPROVED account: {note}" if note else "NOT in the approved account list"
+        if note:
+            return f"APPROVED account: {note}"
+        builtin = BUILTIN_ACCOUNTS.get(user.lower())
+        if builtin:
+            return f"Windows built-in account: {builtin}. Not in the approved account list."
+        return "NOT in the approved account list"
 
     def describe_host(self, host: str) -> str:
         note = self.hosts.get(host.upper())

@@ -159,3 +159,29 @@ MITRE_TECHNIQUES = {
     "T1569": "System Services",
     "T1569.002": "System Services: Service Execution",
 }
+
+
+# Windows built-in accounts. Seeing one created or used is often normal Windows behaviour;
+# the model is told what each one is instead of guessing.
+# Source: Microsoft documentation on local accounts and Windows Setup (OOBE).
+BUILTIN_ACCOUNTS = {
+    "administrator": "the built-in local Administrator account (disabled by default)",
+    "guest": "the built-in Guest account (disabled by default)",
+    "defaultaccount": "a built-in account managed by the system (DSMA), disabled by default",
+    "wdagutilityaccount": "a built-in account used by Windows Defender Application Guard",
+    "defaultuser0": "a temporary account that Windows Setup creates during installation (first-run setup)",
+    "defaultuser100000": "a temporary account that Windows Setup creates during installation (first-run setup)",
+}
+
+
+def describe_account_name(name: str) -> str:
+    """Label an account name if it is a computer account or a Windows built-in account."""
+    clean = name.strip()
+    if not clean:
+        return clean
+    if clean.endswith("$"):
+        return f"{clean} (computer account: done by Windows itself as SYSTEM, not by a person)"
+    builtin = BUILTIN_ACCOUNTS.get(clean.lower())
+    if builtin:
+        return f"{clean} (Windows built-in account: {builtin})"
+    return clean

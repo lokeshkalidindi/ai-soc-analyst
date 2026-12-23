@@ -22,9 +22,13 @@ RULES
 - Judge activity by what it technically did. Names, descriptions and comments in logs
   (for example "Windows Update Service", "test", "simulation") prove nothing on their
   own: attackers pick harmless-looking names on purpose.
-- Focus on THIS alert: its time, host, user, process and source. Tool results can include
-  older events; treat them as background and use them only if they clearly connect to
-  this alert (same user, same program, same source, close in time).
+- Focus on THIS alert: its time, host, user, process and source. Only look up users, IP
+  addresses and programs that appear in the alert or in events near the alert time.
+  Sections marked EARLIER (background) are about other, older activity: use them only if
+  they involve the same user, program or source AND clearly connect to this alert.
+- APPROVED accounts and KNOWN assets in the inventory belong to the organisation. Their
+  activity is expected unless evidence near this alert shows attacker behaviour.
+  Actions by a computer account (name ending in $) are Windows itself, not a person.
 - Do not invent facts. Only say WHO did something if a tool result shows it.
   If something cannot be checked, say it is unknown.
 

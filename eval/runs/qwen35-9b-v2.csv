@@ -1,0 +1,21 @@
+alert_id,expected,verdict,verdict_correct,severity,severity_ok,mitre_given,mitre_hit,extra_mitre,status,seconds
+ALT-8469fa6c0a,malicious,malicious,True,high,False,T1046 T1078,True,1,ready_for_review,78.4
+ALT-d9acebad7e,malicious,malicious,True,medium,True,T1110 T1562.004,True,1,ready_for_review,74.7
+ALT-dc2769c989,malicious,malicious,True,high,False,T1105 T1078,True,1,ready_for_review,53.2
+ALT-783317baa2,malicious,malicious,True,high,False,T1105 T1078,True,1,ready_for_review,51.3
+ALT-3ba778ae15,malicious,malicious,True,medium,False,T1105 T1110,True,1,ready_for_review,56.8
+ALT-c3f35fdf0a,malicious,malicious,True,medium,True,T1059.001 T1110,True,1,ready_for_review,66.0
+ALT-291cde0480,malicious,malicious,True,high,True,T1136.001 T1547.001 T1053.005,True,2,ready_for_review,68.8
+ALT-3edc08664a,malicious,malicious,True,high,True,T1547.001 T1053 T1136,True,2,ready_for_review,56.7
+ALT-121505bc3a,malicious,malicious,True,high,True,T1053.005 T1547.001 T1136.001 T1548,True,3,ready_for_review,66.4
+ALT-908933f8c3,malicious,malicious,True,high,False,T1070.001 T1547.001 T1543.003 T1136 T1548,True,4,ready_for_review,75.9
+ALT-42366f07db,benign,benign,True,low,,,,0,ready_for_review,39.7
+ALT-7ff07d3dc9,benign,benign,True,low,,,,0,ready_for_review,40.5
+ALT-d3736d44bb,benign,suspicious,False,high,,T1136.001 T1547.001,,2,ready_for_review,44.0
+ALT-12a1ba8cc5,benign,benign,True,low,,,,0,ready_for_review,72.1
+ALT-43f445bdd7,benign,malicious,False,high,,T1547.001 T1059 T1078,,3,ready_for_review,57.2
+ALT-f7c8f22721,benign,malicious,False,high,,T1547.001,,1,ready_for_review,49.3
+ALT-92cc02bfbd,benign,benign,True,low,,,,0,ready_for_review,41.9
+ALT-6ea481fa41,benign,benign,True,low,,,,0,ready_for_review,55.6
+ALT-fec1182fba,benign,benign,True,low,,,,0,ready_for_review,47.5
+ALT-195acccaae,benign,benign,True,low,,,,0,ready_for_review,54.3

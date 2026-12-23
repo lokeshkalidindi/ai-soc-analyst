@@ -21,7 +21,7 @@ from collections import Counter
 from datetime import datetime
 
 from .inventory import Inventory
-from .knowledge import describe_event, failure_reason, logon_type_name
+from .knowledge import describe_account_name, describe_event, failure_reason, logon_type_name
 from .models import Alert
 
 MAX_OUTPUT_CHARS = 2500       # ~600 tokens per tool result
@@ -212,6 +212,15 @@ def locate_program(text: str) -> str:
     return f"{match.group(0)} -> {describe_location(match.group(0))}" if match else ""
 
 
+def describe_gap(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    if seconds < 3600:
+        return f"{seconds // 60} minutes"
+    if seconds < 2 * 86400:
+        return f"{seconds // 3600} hours"
+    return f"{seconds // 86400} days"
+
+
 def _tail(text: str, limit: int) -> str:
     """Shorten from the start: for registry paths and file paths the END matters."""
     text = " ".join(text.split())
@@ -259,21 +268,22 @@ def summarize_event(row: dict) -> tuple[int, str] | None:
         if code == "4625":
             text += f" reason={failure_reason(_v(row, 'SubStatus'), _v(row, 'Status'))}"
         return 0, text
+    who = describe_account_name(subject)
     if code in ("4720", "4722", "4724", "4725", "4726", "4738"):
-        return 0, f"{label} account={target} by={subject}"
+        return 0, f"{label} account={describe_account_name(target)} by={who}"
     if code in ("4728", "4732", "4733"):
         member = _v(row, "MemberName") or _v(row, "MemberSid")
         if target == "None":
             target = "'None' (Windows' default group for every new local account, routine)"
-        return 0, f"{label} member={member} group={target} by={subject}"
+        return 0, f"{label} member={member} group={target} by={who}"
     if code == "4740":
         return 0, f"{label} account={target}"
     if code in ("4698", "4699", "4702"):
         if code == "4702" and subject.endswith("$"):
             return None  # Windows updating its own maintenance tasks
-        return 0, f"{label} task={_v(row, 'TaskName')} by={subject}"
+        return 0, f"{label} task={_v(row, 'TaskName')} by={who}"
     if code in ("1102", "104"):
-        return 0, f"{label} by={subject or 'unknown'}"
+        return 0, f"{label} by={who or 'unknown'}"
     if code == "7045":
         return 0, f"{label} service={_v(row, 'ServiceName')} path={_short(_v(row, 'ImagePath'), 120)!r}"
     if code == "4104":
@@ -286,7 +296,7 @@ def summarize_event(row: dict) -> tuple[int, str] | None:
     if code in ("1116", "1117"):
         return 0, f"{label} threat={_v(row, 'threat') or 'unknown'}"
     if code == "4648":
-        return 0, f"{label} by={subject} as={target}"
+        return 0, f"{label} by={who} as={target}"
     return 2, label
 
 
@@ -306,6 +316,23 @@ class InvestigationTools:
     def _search(self, query: str, start: float, end: float, max_results: int = 3000) -> list[dict]:
         return self.splunk.search(query, earliest=str(int(start)), latest=str(int(end) + 1),
                                   max_results=max_results)
+
+    # -- host history (shown at the top of the timeline) --------------------------
+    def host_history(self) -> str:
+        """When did this host's logs start? An alert minutes after the very first event
+        happened while Windows was being installed and set up."""
+        try:
+            rows = self.splunk.search(
+                f"| tstats min(_time) as first where index=wineventlog host={_q(self.host)}",
+                earliest="0", latest="now", max_results=1,
+            )
+            first = float(_v(rows[0], "first")) if rows and _v(rows[0], "first") else None
+        except Exception:
+            first = None
+        if first is None:
+            return "Host history: unknown."
+        return (f"Host history: first event ever recorded from this host at {_ts(first)}; "
+                f"this alert is {describe_gap(self.t - first)} after it.")
 
     # -- 1 ---------------------------------------------------------------------
     def host_timeline(self, minutes_before: int = 15, minutes_after: int = 15) -> str:
@@ -341,6 +368,7 @@ class InvestigationTools:
         chosen = ranked[:TIMELINE_MAX_LINES]
         header = [
             f"HOST TIMELINE {self.host}, {_ts(start)} to {_ts(end)} (alert at {_ts(self.t)}).",
+            self.host_history(),
             f"{len(rows)} events; routine Windows background activity filtered out; "
             f"{len(groups)} relevant activities.",
         ]
@@ -458,52 +486,55 @@ class InvestigationTools:
                  f"(alert at {_ts(self.t)}).",
                  f"Inventory: {self.inventory.describe_ip(ip)}"]
 
+        # Everything is split into NEAR THIS ALERT and EARLIER, so activity from an older,
+        # unrelated incident is not mistaken for part of this alert.
+        def near(epoch: float) -> bool:
+            return abs(epoch - self.t) <= NEAR_ALERT_SECONDS
+
         logons: Counter = Counter()
         first_seen: dict[tuple, float] = {}
-        blocked_ports: set[str] = set()
-        blocked = 0
-        blocked_times: list[float] = []
+        blocked: dict[bool, list[float]] = {True: [], False: []}
+        blocked_ports: dict[bool, set[str]] = {True: set(), False: set()}
         connections: Counter = Counter()
         for row in rows:
             index, code, epoch = _v(row, "index"), _v(row, "EventCode"), float(_v(row, "t") or self.t)
+            when = near(epoch)
             if index == "wineventlog" and code in ("4624", "4625"):
                 reason = failure_reason(_v(row, "SubStatus"), _v(row, "Status")) if code == "4625" else ""
-                key = (code, _v(row, "TargetUserName"), _v(row, "LogonType"), reason)
+                key = (when, code, _v(row, "TargetUserName"), _v(row, "LogonType"), reason)
                 logons[key] += 1
                 first_seen[key] = min(first_seen.get(key, epoch), epoch)
             elif index == "wineventlog":
-                blocked += 1
-                blocked_times.append(epoch)
+                blocked[when].append(epoch)
                 if _v(row, "DestPort"):
-                    blocked_ports.add(_v(row, "DestPort"))
+                    blocked_ports[when].add(_v(row, "DestPort"))
             elif index == "sysmon":
                 image = _v(row, "Image").split("\\")[-1]
                 port = _v(row, "DestinationPort")
                 direction = "to" if _v(row, "DestinationIp") == ip else "from"
-                connections[(image, direction, port)] += 1
+                connections[(when, image, direction, port)] += 1
 
-        if logons:
-            lines.append("Logon attempts from this IP (grouped):")
-            for key, count in sorted(logons.items(), key=lambda kv: first_seen[kv[0]]):
-                code, user, logon_type, reason = key
-                outcome = "SUCCESS" if code == "4624" else f"FAILED ({reason})"
+        for title, period in (("NEAR THIS ALERT (within 2 hours)", True),
+                              ("EARLIER (background, may be unrelated to this alert)", False)):
+            lines.append(f"{title}:")
+            period_logons = sorted(((k, c) for k, c in logons.items() if k[0] == period),
+                                   key=lambda kc: first_seen[kc[0]])
+            for key, count in period_logons:
+                _, code, user, logon_type, reason = key
+                outcome = "logon SUCCESS" if code == "4624" else f"logon FAILED ({reason})"
                 lines.append(f"  {outcome} x{count} user={user or '?'} "
                              f"type={logon_type_name(logon_type)} first={_ts(first_seen[key])}")
-        else:
-            lines.append("Logon attempts from this IP: none.")
-
-        if blocked:
-            ports = sorted(blocked_ports, key=lambda p: int(p) if p.isdigit() else 0)
-            sample = ", ".join(ports[:15]) + (" ..." if len(ports) > 15 else "")
-            lines.append(f"Firewall blocked/dropped: {blocked} events, {len(ports)} distinct ports "
-                         f"(e.g. {sample}), between {_ts(min(blocked_times))} and {_ts(max(blocked_times))}.")
-        else:
-            lines.append("Firewall blocks involving this IP: none.")
-
-        if connections:
-            lines.append("Network connections seen by Sysmon:")
-            for (image, direction, port), count in connections.most_common(8):
-                lines.append(f"  {image} connected {direction} {ip} port {port} x{count}")
+            if blocked[period]:
+                ports = sorted(blocked_ports[period], key=lambda p: int(p) if p.isdigit() else 0)
+                sample = ", ".join(ports[:15]) + (" ..." if len(ports) > 15 else "")
+                lines.append(f"  firewall blocked/dropped {len(blocked[period])} packets, {len(ports)} "
+                             f"distinct ports (e.g. {sample}), {_ts(min(blocked[period]))} to "
+                             f"{_ts(max(blocked[period]))}")
+            for (when, image, direction, port), count in connections.most_common():
+                if when == period:
+                    lines.append(f"  {image} connected {direction} {ip} port {port} x{count}")
+            if not period_logons and not blocked[period] and not any(k[0] == period for k in connections):
+                lines.append("  nothing recorded")
         return _cap("\n".join(lines))
 
     # -- 4 ---------------------------------------------------------------------
@@ -545,6 +576,9 @@ class InvestigationTools:
                 seen.add(key)
                 writer = _v(row, "Image")
                 location = locate_program(_v(row, "Details"))
+                started = location.split(" -> ")[0] if location else ""
+                if started and writer and started.lower() == writer.lower():
+                    location += " (the program registered ITSELF to start at logon)"
                 lines.append(
                     f"  {_ts(float(_v(row, 't') or self.t))} {_tail(_v(row, 'TargetObject'), 100)} "
                     f"= {_short(_v(row, 'Details'), 100)!r}\n"

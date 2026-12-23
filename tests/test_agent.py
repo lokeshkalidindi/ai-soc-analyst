@@ -227,3 +227,20 @@ def test_a_single_piece_of_evidence_needs_manual_review():
     report = finalize_report(draft, ALERT, OBSERVED, [], "fake", False, 1.0)
     assert report.status == "needs_manual_review"
     assert any("only 1 piece of evidence" in r for r in report.review_reasons)
+
+
+
+def test_quote_with_ellipsis_is_accepted_when_every_part_is_real():
+    observed = ("2026-12-18 15:51:54 [4720 A user account was created] account=socadmin by=lokes\n"
+                "2026-12-18 15:52:14 [4732 A member was added to a security-enabled local group] "
+                "member=S-1-5-21-1002 group=Administrators by=lokes")
+    real = "[4720 A user account was created] account=socadmin by=lokes ... group=Administrators by=lokes"
+    fake = "[4720 A user account was created] account=socadmin by=lokes ... group=Administrators by=hacker"
+    assert is_grounded(real, observed)
+    assert not is_grounded(fake, observed)
+
+
+def test_ellipsis_quote_with_an_invented_prefix_is_rejected():
+    observed = "...ARE\\Microsoft\\Windows\\CurrentVersion\\Run\\MicrosoftEdgeAutoLaunch_5660 = 'msedge.exe'"
+    invented = "HKLM\\System\\CurrentControlSet\\Services\\...Run\\MicrosoftEdgeAutoLaunch_5660 = 'msedge.exe'"
+    assert not is_grounded(invented, observed)

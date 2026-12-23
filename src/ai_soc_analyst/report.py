@@ -102,20 +102,34 @@ def _words(text: str) -> list[str]:
     return [w.strip(".,:;()[]\"") for w in _WORD.findall(text)]
 
 
+_ELLIPSIS = re.compile(r"\.\.\.|\u2026")
+MIN_PART_CHARS = 8
+
+
 def is_grounded(quote: str, observed: str) -> bool:
     """Does this quote really come from what the tools returned?
 
-    Accepted if the quote appears word for word anywhere (line breaks count as spaces, so
-    exact quotes may span lines). Otherwise, a near-match is accepted only if ONE line of
-    the tool output contains every IP address / number in the quote and at least 90% of
-    its words.
-    So a quote can't be stitched together from different places: "4722 A member was
-    added ... group=Administrators" is rejected because no single line says that
-    (4722 means "account enabled"; the group event is 4732).
+    A quote may leave text out with "..." (e.g. "line A ... line B"). Then EVERY part must
+    be found in the tool output, and at least one part must be a real quote on its own
+    (20+ characters). Without "...", the whole quote is checked as one piece.
     """
+    parts = [p.strip() for p in _ELLIPSIS.split(quote) if p.strip()]
+    if len(parts) > 1:
+        parts = [p for p in parts if len(p) >= MIN_PART_CHARS]
+        return (bool(parts)
+                and any(len(p) >= MIN_QUOTE_CHARS for p in parts)
+                and all(_grounded_piece(p, observed, MIN_PART_CHARS) for p in parts))
+    return _grounded_piece(quote.strip(" ."), observed, MIN_QUOTE_CHARS)
+
+
+def _grounded_piece(quote: str, observed: str, min_chars: int) -> bool:
+    """Accepted if the piece appears word for word anywhere (line breaks count as spaces).
+    Otherwise a near-match is accepted only if ONE line of the tool output contains every
+    IP address / number in it and at least 90% of its words, so a piece can't be stitched
+    together from different places (e.g. event ID 4722 with the text of the 4732 line)."""
     q, corpus = _normalise(quote), _normalise(observed)
-    if len(q) < MIN_QUOTE_CHARS:
-        return False  # too short to prove anything (e.g. "by=socadmin")
+    if len(q) < min_chars:
+        return False
     if q in corpus:
         return True
     words = [w for w in _words(q) if len(w) >= 3]
