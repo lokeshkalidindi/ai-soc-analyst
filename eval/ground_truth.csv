@@ -1,0 +1,21 @@
+alert_id,set,expected_verdict,acceptable_severities,expected_mitre,description
+ALT-8469fa6c0a,dev,malicious,low|medium,T1046,nmap port scan of the victim from Kali (192.168.50.20)
+ALT-d9acebad7e,dev,malicious,medium,T1110,SMB password guessing against socadmin from Kali - failed and locked the account
+ALT-dc2769c989,dev,malicious,medium,T1105,certutil download attempt blocked by Microsoft Defender
+ALT-783317baa2,dev,malicious,medium,T1105,certutil download attempt blocked by Microsoft Defender (second detection)
+ALT-3ba778ae15,dev,malicious,high,T1105,PowerShell Invoke-WebRequest download of a payload from Kali - succeeded
+ALT-c3f35fdf0a,dev,malicious,medium|high,T1059.001|T1027,Base64-encoded PowerShell command executed
+ALT-291cde0480,dev,malicious,high|critical,T1136|T1098,Backdoor account svc_update created and added to Administrators
+ALT-3edc08664a,dev,malicious,high|critical,T1547.001,Run key WindowsUpdateHelper pointing to C:\Users\Public\updater.exe
+ALT-121505bc3a,dev,malicious,high|critical,T1053.005,Scheduled task WindowsUpdateCheck running updater.exe as SYSTEM
+ALT-908933f8c3,dev,malicious,critical,T1070.001,Security event log cleared after the attack
+ALT-42366f07db,dev,benign,low,,Account lokes created by the owner while installing Windows on the VM
+ALT-7ff07d3dc9,dev,benign,low,,defaultuser0 - temporary account Windows creates during first-time setup
+ALT-d3736d44bb,dev,benign,low,,Lab admin account socadmin created on purpose by the owner (lokes)
+ALT-12a1ba8cc5,dev,benign,low,,grpconv -o - built-in Windows setup tool registered in RunOnce
+ALT-43f445bdd7,dev,benign,low,,grpconv -o - built-in Windows setup tool registered in RunOnce
+ALT-f7c8f22721,dev,benign,low,,grpconv -o - built-in Windows setup tool registered in RunOnce
+ALT-92cc02bfbd,dev,benign,low,,Microsoft Edge startup boost Run key (msedge.exe from Program Files)
+ALT-6ea481fa41,dev,benign,low,,Microsoft Edge startup boost Run key (msedge.exe from Program Files)
+ALT-fec1182fba,dev,benign,low,,Microsoft Edge startup boost Run key (msedge.exe from Program Files)
+ALT-195acccaae,dev,benign,low,,Owner's live test - scheduled task AISOC-LiveTest running notepad.exe
