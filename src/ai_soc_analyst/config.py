@@ -42,8 +42,10 @@ class Settings:
 
     # --- Ollama / AI agent (Phase 4) ------------------------------------------
     ollama_host: str = os.getenv("OLLAMA_HOST_URL", "http://127.0.0.1:11434")
-    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen3:8b")
-    # 8192 is the largest context that keeps qwen3:8b 100% on the RTX 4060 (tested).
+    # qwen3.5:9b won the Phase 7 comparison (false alarms 100% -> 50% vs qwen3:8b, same
+    # detection). At 8K context ~13% of it runs on the CPU, which costs only a few seconds.
+    ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen3.5:9b")
+    # 8192: the largest context that keeps qwen3:8b fully on the RTX 4060 (tested).
     ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
     # "Thinking" makes qwen models reason before answering: slower, sometimes more accurate.
     ollama_think: bool = _env_bool("OLLAMA_THINK", False)
