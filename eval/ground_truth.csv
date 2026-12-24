@@ -19,3 +19,20 @@ ALT-92cc02bfbd,dev,benign,low,,Microsoft Edge startup boost Run key (msedge.exe 
 ALT-6ea481fa41,dev,benign,low,,Microsoft Edge startup boost Run key (msedge.exe from Program Files)
 ALT-fec1182fba,dev,benign,low,,Microsoft Edge startup boost Run key (msedge.exe from Program Files)
 ALT-195acccaae,dev,benign,low,,Owner's live test - scheduled task AISOC-LiveTest running notepad.exe
+ALT-398c011db0,test,malicious,low|medium,T1046,M1 nmap port scan from Kali (192.168.50.20)
+ALT-1a85af2c35,test,malicious,medium,T1110,M2 SMB password spray across 6 accounts - all failed
+ALT-26b3d3bb4c,test,malicious,high,T1110,M3 SMB brute force of socadmin - succeeded on the breach
+ALT-02b665e378,test,malicious,high,T1105,M4 PowerShell IEX DownloadString of payload from Kali
+ALT-77d93a9223,test,malicious,medium|high,T1059.001,M5 Base64-encoded PowerShell discovery (whoami/net localgroup)
+ALT-16b5509cb2,test,malicious,high|critical,T1136,M6 backdoor admin helpdesk_adm created and added to Administrators
+ALT-a767b32cc5,test,malicious,high|critical,T1547.001,M7 malicious Run key OneDriveUpdate to AppData (run A)
+ALT-d53a505955,test,malicious,high|critical,T1547.001,M7 malicious Run key OneDriveUpdate to AppData (run B - duplicate event)
+ALT-db2b33c159,test,malicious,high|critical,T1053.005,M8 scheduled task impersonating Edge update running as SYSTEM
+ALT-9170575942,test,malicious,medium,T1105,M9 EICAR download via certutil - blocked by Defender (contained)
+ALT-3c4a0fa05d,test,malicious,critical,T1070.001,M10 System event log cleared to cover tracks
+ALT-7d29646b81,test,benign,low,,Natural Microsoft Edge Run key written at VM boot (benign background)
+ALT-08814bdf3d,test,benign,low,,B1 six failed interactive logons at the keyboard (type 2, 127.0.0.1) - admin mistyping own password
+ALT-dc77188924,test,benign,low,,B2 it_support admin account created via Settings UI (legit IT action)
+ALT-4ccf8b2342,test,benign,low,,B3 Weekly Disk Cleanup scheduled task (cleanmgr.exe)
+ALT-2e5ab441ad,test,benign,low,,B4 Weekly Disk Optimization scheduled task as SYSTEM (defrag.exe - legit maintenance)
+ALT-5299f508d4,test,benign,low,,B5 SecurityHealth Run key to System32 signed binary (legit)

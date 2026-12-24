@@ -96,3 +96,22 @@ Model `qwen3.5:9b`, think=False, num_ctx=8192, set=dev, commit c975743, prompts 
 | Extra MITRE techniques per alert | 1.3 |
 | Sent to manual review | 2/20 (10%) |
 | Average seconds per alert | 51 |
+
+## test-qwen35-9b-v2
+
+Model `qwen3.5:9b`, think=False, num_ctx=8192, set=test, commit 4f4985a, prompts 763e8820, run 2026-12-24 18:22
+
+| Metric | Result |
+|---|---|
+| Alerts scored | 17 |
+| Verdict accuracy (exact) | 15/17 (88%) |
+| Detection rate (attacks called malicious) | 10/11 (91%) |
+| Escalation rate (attacks malicious or suspicious) | 11/11 (100%) |
+| Missed attacks (called benign) | 0 |
+| False-alarm rate (benign escalated) | 1/6 (17%) |
+| Benign correctly closed | 5/6 (83%) |
+| Severity match (attacks) | 6/11 (55%) |
+| MITRE match (attacks) | 11/11 (100%) |
+| Extra MITRE techniques per alert | 1.1 |
+| Sent to manual review | 1/17 (6%) |
+| Average seconds per alert | 58 |
