@@ -32,6 +32,14 @@ The triage dashboard, showing verdicts, severity, MITRE mapping and review statu
 
 ![AI Triage dashboard](docs/img/dashboard-overview.png)
 
+## Demo
+
+
+
+https://github.com/user-attachments/assets/f4dcb251-94a6-4bf8-bde5-ed9cc8b3925d
+
+
+
 ---
 
 ## Why it's more than a prompt
