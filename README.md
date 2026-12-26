@@ -28,6 +28,10 @@ flowchart LR
 4. **Report** — the model produces a structured report. Every quote is verified against the actual tool output; MITRE technique IDs are checked against a known table; unverifiable claims are rejected before publishing.
 5. **Present** — the report is written back to Splunk and shown on a dashboard. Nothing is remediated automatically.
 
+The triage dashboard, showing verdicts, severity, MITRE mapping and review status for every case:
+
+![AI Triage dashboard](docs/img/dashboard-overview.png)
+
 ---
 
 ## Why it's more than a prompt
@@ -40,6 +44,10 @@ A naive "send the alert to an LLM" approach hallucinates evidence, over-flags ev
 - **Asset-inventory context** — a neutral inventory tells the model which accounts/hosts/IPs are known, without hinting at verdicts.
 - **Prompt-injection defense** — tool results are wrapped and treated as untrusted data, not instructions. (Tested — see below.)
 - **Human-in-the-loop** — verdicts are suggestions; low-confidence or thin-evidence cases are flagged for manual review.
+
+A case report. Note the evidence quotes checked against the source logs, the verified MITRE mapping, the competing benign/hostile explanations, and the empty "rejected evidence" panel (every quote here was verified):
+
+![Case report detail](docs/img/case-detail.png)
 
 ---
 
